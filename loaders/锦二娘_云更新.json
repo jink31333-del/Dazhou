@@ -1,0 +1,13 @@
+{
+  "type": "script",
+  "enabled": true,
+  "name": "锦二娘（云更新）",
+  "id": "52851fd6-c434-5697-bed5-3cc3edbc6e3e",
+  "content": "// 大周·锦二娘 云加载器：每次打开酒馆，从 GitHub 拉最新版代码来跑。以后更新不用重新导入\nconst REPO = 'jink31333-del/dazhou', FILE = 'erniang.js', NAME = '锦二娘';\nconst CDN = ['https://testingcf.jsdelivr.net', 'https://fastly.jsdelivr.net', 'https://cdn.jsdelivr.net', 'https://gcore.jsdelivr.net'];\nconst get = async (u, ms) => { const c = new AbortController(), k = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.text(); } finally { clearTimeout(k); } };\nconst toast = (k, t) => { try { window.parent.toastr[k](t, '大周'); } catch (e) {} console[k === 'error' ? 'error' : 'info']('[大周云加载]', t); };\nasync function ref() {\n  const tries = ['https://raw.githubusercontent.com/' + REPO + '/main/version.json?t=' + Date.now(), ...CDN.map(h => h + '/gh/' + REPO + '@main/version.json')];\n  for (const u of tries) { try { const j = JSON.parse(await get(u, 6000)); if (j && j.ref) return j.ref; } catch (e) {} }\n  return 'main';\n}\n(async () => {\n  const r = await ref(), urls = [...CDN.map(h => h + '/gh/' + REPO + '@' + r + '/' + FILE), 'https://raw.githubusercontent.com/' + REPO + '/' + r + '/' + FILE];\n  for (const u of urls) {\n    let code; try { code = await get(u, 30000); } catch (e) { continue; }\n    const b = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));\n    try { await import(b); console.info('[大周云加载]', NAME, '已加载', r.slice(0, 7), u); } catch (e) { toast('error', NAME + '运行出错：' + (e && e.message || e)); } finally { URL.revokeObjectURL(b); }\n    return;\n  }\n  toast('error', '连不上云端，' + NAME + '没能加载。检查网络后刷新页面再试');\n})();\n",
+  "info": "锦二娘的云更新版：每次打开酒馆自动从 GitHub（jink31333-del/dazhou）拉最新代码运行，以后更新不用重新导入。第一次加载要联网。\n在页面上走动的像素小娘子，会抱起《大周风物志》翻看；抱着书时点她，打开风物志；把风物志拖到她身边，她会接过来看；她看书时点她，可以直接问她大周的事和唐以前的史事；平时会念叨几句大周的事，点气泡翻到那一篇。不想看见她，关掉这个脚本即可。全部离线，不消耗API。",
+  "button": {
+    "enabled": false,
+    "buttons": []
+  },
+  "data": {}
+}

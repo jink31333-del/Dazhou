@@ -1,0 +1,13 @@
+{
+  "type": "script",
+  "enabled": true,
+  "name": "承平卷轴（云更新）",
+  "id": "141464ff-5898-5609-a12a-b1c8216ea76e",
+  "content": "// 大周·承平卷轴 云加载器：每次打开酒馆，从 GitHub 拉最新版代码来跑。以后更新不用重新导入\nconst REPO = 'jink31333-del/dazhou', FILE = 'juanzhou.js', NAME = '承平卷轴';\nconst CDN = ['https://testingcf.jsdelivr.net', 'https://fastly.jsdelivr.net', 'https://cdn.jsdelivr.net', 'https://gcore.jsdelivr.net'];\nconst get = async (u, ms) => { const c = new AbortController(), k = setTimeout(() => c.abort(), ms); try { const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.text(); } finally { clearTimeout(k); } };\nconst toast = (k, t) => { try { window.parent.toastr[k](t, '大周'); } catch (e) {} console[k === 'error' ? 'error' : 'info']('[大周云加载]', t); };\nasync function ref() {\n  const tries = ['https://raw.githubusercontent.com/' + REPO + '/main/version.json?t=' + Date.now(), ...CDN.map(h => h + '/gh/' + REPO + '@main/version.json')];\n  for (const u of tries) { try { const j = JSON.parse(await get(u, 6000)); if (j && j.ref) return j.ref; } catch (e) {} }\n  return 'main';\n}\n(async () => {\n  const r = await ref(), urls = [...CDN.map(h => h + '/gh/' + REPO + '@' + r + '/' + FILE), 'https://raw.githubusercontent.com/' + REPO + '/' + r + '/' + FILE];\n  for (const u of urls) {\n    let code; try { code = await get(u, 30000); } catch (e) { continue; }\n    const b = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));\n    try { await import(b); console.info('[大周云加载]', NAME, '已加载', r.slice(0, 7), u); } catch (e) { toast('error', NAME + '运行出错：' + (e && e.message || e)); } finally { URL.revokeObjectURL(b); }\n    return;\n  }\n  toast('error', '连不上云端，' + NAME + '没能加载。检查网络后刷新页面再试');\n})();\n",
+  "info": "承平卷轴的云更新版：每次打开酒馆自动从 GitHub（jink31333-del/dazhou）拉最新代码运行，以后更新不用重新导入。第一次加载要联网。\n把开场白里的 <chengping> 段画成卷轴：一段小序，加“我的身份”表（含时局），可自己填，也可随机抽。启用前请删掉旧版卷轴脚本。\n开局发出后（可在“本局身份”一栏选不写），会把本局身份写进名字里带“大周世界书”的世界书，做成常驻条目【本局身份】；每个聊天各记各的，开新档自动清掉、等新身份写入。",
+  "button": {
+    "enabled": false,
+    "buttons": []
+  },
+  "data": {}
+}
