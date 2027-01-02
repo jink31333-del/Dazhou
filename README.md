@@ -9,6 +9,7 @@
 | erniang.js | 锦二娘（像素小人） |
 | guazhou.js | 大周挂轴·电脑版 |
 | guazhou-mobile.js | 大周挂轴·手机版 |
+| jiaoci.js | 大周校词（回复写完后查改错称） |
 
 `loaders/` 里是云加载器：导入酒馆助手后，每次打开酒馆都会自动拉这里的最新代码。
 
