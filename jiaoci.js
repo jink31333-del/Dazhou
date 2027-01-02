@@ -1,7 +1,7 @@
 // 大周校词：每条回复写完以后查一遍正文里的错称，认清是谁在说话，直接换成这个人该用的词；改了哪些列在正文下面，可以改回去。全部在本地查，不调用接口
 const W = window.parent, D = W.document, KEY = 'dzjc-1', ID = 'dzjc';
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const S = (() => { try { return Object.assign({ auto: true, mine: [] }, JSON.parse(W.localStorage.getItem(KEY) || '{}')); } catch (e) { return { auto: true, mine: [] }; } })();
+const S = (() => { try { return Object.assign({ auto: true, show: false, mine: [] }, JSON.parse(W.localStorage.getItem(KEY) || '{}')); } catch (e) { return { auto: true, show: false, mine: [] }; } })();
 const save = () => { try { W.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 /* ---------- 认人 ---------- */
@@ -114,7 +114,7 @@ const RULES = [
   [/太皇太后娘娘/g, c => c.q ? '娘娘' : '太皇太后'],
   [/太后娘娘/g, c => c.q ? '娘娘' : '太后'],
   [/太妃娘娘/g, c => c.q ? '娘娘' : '太妃'],
-  [/(?:皇后|中宫)娘娘/g, c => c.q ? '圣人' : '皇后'],
+  [/(?:皇后|中宫)娘娘/g, c => { if (!c.q) return '皇后'; const s = c.who(); return s.sure && s.r === '皇嗣' ? '娘娘' : '圣人'; }, { opt: ['圣人', '娘娘'], why: '旁人当面称圣人，她自己的子女称娘娘' }],
   [new RegExp('(' + SEAT + ')娘娘', 'g'), c => c.m[1]],
   [/皇后姐姐/g, '圣人'],
   [/万岁爷|皇帝陛下/g, '官家'],
@@ -145,7 +145,8 @@ const RULES = [
 
   [/哀家/g, '吾'],
   [/本宫(?![佛中里内外])/g, '我', { at: 'q' }],
-  [/臣妾(?:身(?!子))?/g, '妾', { at: 'q' }],
+  [/臣妾(?:身(?!子))?/g, '妾', { at: 'q', skip: c => near(c, /上表|表文|表笺|谢表|贺表|笺文|札子|奏状|稽首|顿首|诚惶/, 60) }],
+  [/(?<![大小])朕(?![兆])/g, c => { const k = c.quote(); return /(?:^|[，。！？、\s])(?:大?娘娘|太皇太后|太后)[，。！？、…—]/.test(k) ? '臣' : null; }, { at: 'q', opt: ['臣', '儿', '朕'], why: '天子对太后、太皇太后称臣，极私下才称儿' }],
   [/(?<!妃)嫔妾(?!室)/g, '妾', { at: 'q' }],
   [/(?<![大功朝忠群外重老近使])(?:臣妇|臣女)(?![儿婿眷子])/g, '妾', { at: 'q' }],
   [/民妇|民女/g, c => near(c, /知县|知州|知府|公堂|衙|推官|开封|提刑|通判/) ? '小妇人' : '妾', { at: 'q' }],
@@ -261,7 +262,7 @@ function scan(t, R = roster([t])) {
     const i = m.index, n = m[0].length;
     let bad = false; for (let k = i; k < i + n; k++) if (no[k] || used[k]) { bad = true; break; }
     if (bad || (o.at === 'q' && !q[i]) || (o.at === 'n' && q[i])) continue;
-    const c = { text: t, i, m, R, S: memo, q: !!q[i], after: t.slice(i + n, i + n + 2), who: () => speaker(t, i, R) };
+    const c = { text: t, i, m, R, S: memo, q: !!q[i], after: t.slice(i + n, i + n + 2), who: () => speaker(t, i, R), quote: () => { let a = i, b = i; while (a > 0 && !/[“「"\n]/.test(t[a - 1])) a--; while (b < t.length && !/[”」"\n]/.test(t[b])) b++; return t.slice(a, b); } };
     if (!o.mine && /国夫人/.test(m[0]) && id[i]) continue;
     if (o.skip && o.skip(c)) continue;
     let r = typeof to === 'function' ? to(c) : to; if (r == null) continue;
@@ -304,10 +305,10 @@ async function run(id, hand) {
   if (id == null) for (id = c.chat.length - 1; id >= 0 && (c.chat[id].is_user || c.chat[id].is_system); id--);
   const m = c.chat[+id]; id = +id;
   if (!m || m.is_user || m.is_system || !m.mes) return;
-  if (!hand && st && st.id === id && st.text === m.mes) return draw();
+  if (st && st.id === id && st.text === m.mes && (!hand || st.done.length + st.ask.length)) { if (hand) { st.peek = !(st.peek && host.isConnected); st.open = true; } return draw(); }
   const old = c.chat.slice(Math.max(0, id - 30), id + 1).filter(x => x && !x.is_user && x.mes).map(x => x.mes), who = await lore().catch(e => (console.warn('[大周校词] 世界书没读到', e), null)), r = fix(m.mes, S.auto, roster(old, who));
   if (!c.chat[id] || c.chat[id] !== m) return;
-  st = { id, text: r.text, done: r.done, ask: r.ask, open: hand || false };
+  st = { id, text: r.text, done: r.done, ask: r.ask, open: hand || false, peek: !!hand };
   if (r.text !== m.mes) await write(id, r.text);
   if (hand && !r.done.length && !r.ask.length) { try { W.toastr.success('这一条没有查出错称', '大周校词'); } catch (e) {} }
   draw();
@@ -344,7 +345,7 @@ function snip(h, now) {
 function draw() {
   if (!st) return clear();
   const all = st.done.length + st.ask.length, mes = D.querySelector('#chat .mes[mesid="' + st.id + '"]'), at = mes && mes.querySelector('.mes_text');
-  if (!all || !at) return clear();
+  if (!all || !at || !(S.show || st.peek || st.ask.length)) return clear(); // 平时不露面；关了自动改才需要人来定
   const top = (root.querySelector('.l') || {}).scrollTop || 0;
   root.replaceChildren(el('style', '', CSS)); const b = el('div', 'b'), h = el('button', 'h'); root.append(b); b.append(h);
   const gs = st.done.filter(x => x.guess).length, s = el('span'); s.append(el('b', '', '校词'), '　' + [st.done.length && '已改 ' + st.done.length + ' 处', gs && gs + ' 处是猜的', st.ask.length && st.ask.length + ' 处等你定'].filter(Boolean).join('，'));
@@ -368,6 +369,7 @@ function draw() {
     st.ask.forEach(x => row(x, x.w));
     [...st.done].sort((a, b) => b.guess - a.guess || a.i - b.i).forEach(x => row(x, x.to));
     const f = el('div', 'f'), a = el('button', '', S.auto ? '自动改：开' : '自动改：关'); a.onclick = () => { S.auto = !S.auto; save(); draw(); }; f.append(a);
+    const v = el('button', '', S.show ? '每轮都显示：开' : '每轮都显示：关'), z = el('button', '', '藏起来'); v.onclick = () => { S.show = !S.show; st.peek = true; save(); draw(); }; z.onclick = () => { S.show = false; st.peek = false; save(); draw(); }; f.append(v, z);
     for (const [w, to] of S.mine) { const k = el('button', '', w + ' 改 ' + to + '　×'); k.title = '删掉这条记住的改法'; k.onclick = () => { S.mine = S.mine.filter(y => y[0] !== w); save(); draw(); }; f.append(k); }
     l.append(f); l.scrollTop = top;
   }
