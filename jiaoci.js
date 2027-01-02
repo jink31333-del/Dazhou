@@ -17,13 +17,47 @@ const ROLE = [
 ];
 const roleOf = s => { let b = null; for (const [r, re] of ROLE) { const m = re.exec(s); if (m && (!b || m.index < b.i)) b = { r, i: m.index }; } return b; };
 // 从状态栏里抄名册：名讳、身份；人际栏里的“某某（关系）”也算
-function roster(texts) {
+function roster(texts, lore) {
   const R = new Map(), put = (n, d) => { n = (n || '').trim(); d = (d || '').trim(); if (n && d && n.length <= 8 && !/^无/.test(n)) R.set(n, d); };
   for (const t of texts) {
     for (const m of t.matchAll(/名讳[：:]\s*([^\n｜|（(]+)[^\n]*\n(?:(?!名讳)[^\n]*\n)*?身份[：:]\s*([^\n]+)/g)) put(m[1], m[2]);
     for (const m of t.matchAll(/人际[：:]\s*([^\n]+)/g)) for (const x of m[1].matchAll(/([^、，；\s（(]+)[（(]([^）)·]+)/g)) if (!R.has(x[1])) put(x[1], x[2]);
   }
-  return R;
+  if (lore) for (const [n, d] of lore.R) R.set(n, R.has(n) ? R.get(n) + '｜' + d : d);
+  R.lore = lore ? lore.text : ''; return R;
+}
+// 世界书、角色卡、玩家人设里写过的人：认“姓名：…／身份：…”“刘某某（贵妃）”和以人名作标题的条目
+const KNOW = /尚书|侍郎|御史|中丞|学士|舍人|郎中|少卿|知县|知州|知府|通判|太尉|指挥使|宰相|首相|次相|参知|枢密|国公|夫人|郡君|淑人|宜人|安人|孺人/;
+function people(docs) { // docs: [标题, 正文]
+  const R = new Map(), put = (n, d) => { if (n && d && !R.has(n)) R.set(n, d.slice(0, 120)); }, nm = new RegExp('^[' + SUR + '][\\u4e00-\\u9fa5]{1,3}$');
+  for (const [title, body] of docs) {
+    const ls = body.split('\n');
+    ls.forEach((l, k) => {
+      const m = l.match(/^[\s\-*·#>"'【\[]*(?:姓名|名讳|名字|本名|全名)["'】\]]*\s*[：:]\s*["']?([\u4e00-\u9fa5]{2,4})/); if (!m) return;
+      const d = []; for (let j = k; j < Math.min(ls.length, k + 14); j++) { if (j > k && /(?:姓名|名讳|本名|全名)["'】\]]*\s*[：:]/.test(ls[j])) break; const x = ls[j].match(/(?:身份|官职|职位|职务|差遣|封号|诰命|位份|位分|头衔|爵位|称号)["'】\]]*\s*[：:]\s*(.+)/); if (x) d.push(x[1].replace(/["',]+$/, '')); }
+      put(m[1], d.join('｜'));
+    });
+    for (const m of body.matchAll(new RegExp('([' + SUR + '][\\u4e00-\\u9fa5]{1,2})[（(]([^（()）\\n]{2,40})[）)]', 'g'))) if (KNOW.test(m[2]) || roleOf(m[2])) put(m[1], m[2]);
+    const t = (title || '').replace(/^[【\[（(][^】\]）)]*[】\]）)]\s*/, '').split(/[·\-—_｜|（(：:，,\s]/).filter(x => nm.test(x))[0];
+    if (t) { const d = body.replace(/\s+/g, ' ').slice(0, 80); if (KNOW.test(d) || roleOf(d)) put(t, d); }
+  }
+  return { R, text: docs.map(d => d[0] + '\n' + d[1]).join('\n') };
+}
+// 大周世界书自带的条目是规矩，里头的人名只是举例，不算人物；玩家自己加进去的条目照查
+const OWN = new Set('货币｜物价｜市井风气｜民间百业｜各行称谓｜财政、内库与商税｜民间文书与契约｜京城街市与去处｜大内·居所｜大内·六尚女官｜大内·机构与去处｜宫女·名目与规矩｜内侍·诸司与阶次｜内侍·权力与往来｜京中机构位置｜官制·改制、结衔与品阶｜官制·六部与寺监职掌｜官制·寄禄阶表｜官制·贴职次序｜官制·兼职与临时差遣｜官制·台谏｜官制·官服｜公文体系｜命妇封号｜宗室与辈分｜勋爵｜科举细则｜军队构成与武阶｜作息与朝参｜地方官与外任｜社会阶层｜官员处分与刑罚｜五服与丁忧｜庙号谥号｜行礼对照｜士大夫文化｜婚姻与女性｜家族、继承与宅院｜节令｜饮食起居与游艺｜宗教与民间信仰｜服饰·男子｜服饰·女子｜服饰·阶层与衣料｜服饰·禁用清单｜服饰·天子冠服、戎服与年少者｜刑杀与律法｜家族与各房｜消息流通｜宫闱之事｜地理·山川与水道｜地理·京城布局与京畿｜地理·北原路｜地理·陉西路｜地理·西京路｜地理·东海路｜地理·淮阳路｜地理·江东路｜地理·南楚路｜地理·锦川路｜地理·海门路｜地理·南岭路｜地理·北庭镇抚司｜地理·河西镇抚司｜地理·辽东镇抚司｜地理·西南镇抚司｜地理·疆域之外｜地理·路程表｜世家·清河崔氏｜世家·陇西李氏｜世家·太原王氏｜世家·会稽虞氏｜世家·汝南袁氏｜世家·五家关系｜京城司法与诏狱｜朝会与奏对｜皇家称谓与名讳细则｜官场雅称与书信｜闺名与女子名字｜亲属称谓与亲疏细则｜官宦子女称呼｜后妃入宫、册封与礼制｜外戚｜储君与东宫｜王府与公主宅｜妾室与婚前纳妾｜联姻门槛与入宫之家｜赘婿｜男女大防｜教坊与伶人｜日常饮食｜富贵与寻常人家｜择日、合婚与兆头｜鬼神、巫医、生育与丧葬｜天象与祥瑞｜医药与疫病｜治安、救火与验尸｜灾荒与荒政｜读书与学校｜赋税与差役｜田地与租佃｜报时与更漏｜丧礼与居丧｜宫中宴集'.split('｜'));
+// 读眼下开着的世界书
+async function lore() {
+  const c = ctx(), H = W.TavernHelper || {}, names = new Set(), add = x => [].concat(x || []).forEach(n => n && names.add(n)), tr = f => { try { return f(); } catch (e) { return null; } };
+  add(tr(() => H.getGlobalWorldbookNames && H.getGlobalWorldbookNames())); add(tr(() => H.getLorebookSettings && H.getLorebookSettings().selected_global_lorebooks));
+  const k = tr(() => (H.getCharWorldbookNames ? H.getCharWorldbookNames('current') : H.getCharLorebooks && H.getCharLorebooks())); if (k) { add(k.primary); add(k.additional); }
+  const ch = c.characters && c.characters[c.characterId]; add(tr(() => ch.data.extensions.world)); add(tr(() => c.chatMetadata.world_info)); add(tr(() => c.powerUserSettings.persona_description_lorebook));
+  add(tr(() => [...D.querySelectorAll('#world_info option:checked')].map(o => o.textContent.trim())));
+  const docs = [], sub = x => String(x || '').replace(/\{\{user\}\}/gi, c.name1 || '').replace(/\{\{char\}\}/gi, c.name2 || '');
+  if (ch) docs.push([ch.name || '', sub([ch.description, ch.personality, ch.scenario].filter(Boolean).join('\n'))]);
+  const per = tr(() => c.powerUserSettings.persona_description); if (per) docs.push([c.name1 || '', sub(per)]);
+  for (const n of names) { const b = await Promise.race([Promise.resolve(tr(() => c.loadWorldInfo(n))).catch(() => null), new Promise(r => setTimeout(r, 3000))]); if (!b || !b.entries) continue;
+    for (const e of Object.values(b.entries)) if (!e.disable && !OWN.has((e.comment || '').trim()) && !/^【常驻】/.test(e.comment || '')) docs.push([e.comment || (e.key || [])[0] || '', sub(e.content)]); }
+  return people(docs);
 }
 // 这句话是谁说的：先看引号前后的话头，再看前一段
 function speaker(t, i, R) {
@@ -74,7 +108,7 @@ const SELFO = { at: 'q', opt: ['婢子', '妾', '臣', '我', '小人'], why: '�
 const maid = c => palace(c) ? '宫人' : '女使';
 const OFF = /(尚书|侍郎|御史|中丞|学士|舍人|郎中|员外郎|少卿|谏议|司谏|正言|祭酒|博士|校书|知县|知州|知府|通判|推官|提刑|转运使|太尉|指挥使)/;
 const office = c => { const s = c.m[1]; for (const [n, d] of c.R) if (n[0] === s) { const h = d.split(/[｜|]/)[0]; if (/首相|次相|宰相|参知|左丞|右丞|枢密|仆射/.test(h)) return s + '相公'; const o = h.match(OFF); if (o) return s + o[1].replace('员外郎', '员外'); } return G(s + '相公'); };
-const noble = c => { const t = c.m[0]; for (const [n, d] of c.R) if (d.includes(t) && SUR.includes(n[0])) return n[0] + '夫人'; const m = c.text.match(new RegExp('([' + SUR + '])氏[^。\\n]{0,12}' + t)); return m ? m[1] + '夫人' : G('夫人'); };
+const noble = c => { const t = c.m[0]; for (const [n, d] of c.R) if (d.includes(t) && SUR.includes(n[0])) return n[0] + '夫人'; for (const x of [c.R.lore || '', c.text]) { const m = x.match(new RegExp('([' + SUR + '])(?:氏|[\\u4e00-\\u9fa5]{1,2}[，,（(：:\\s])[^。\\n]{0,16}' + t)) || x.match(new RegExp(t + '[，,（(：:\\s]{0,2}([' + SUR + '])(?:氏|[\\u4e00-\\u9fa5]{1,2}(?=[，,。）)\\s]))')); if (m) return m[1] + '夫人'; } return G('夫人'); };
 const king = c => { const all = [...c.R.values()].join('｜') + c.text, s = new Set([...all.matchAll(new RegExp('([' + KING + '])王(?!爷|妃|朝|氏)', 'g'))].map(m => m[1]).filter(x => x !== '郡')); return s.size === 1 ? [...s][0] + '王' : ''; };
 const RULES = [
   [/太皇太后娘娘/g, c => c.q ? '娘娘' : '太皇太后'],
@@ -271,7 +305,8 @@ async function run(id, hand) {
   const m = c.chat[+id]; id = +id;
   if (!m || m.is_user || m.is_system || !m.mes) return;
   if (!hand && st && st.id === id && st.text === m.mes) return draw();
-  const old = c.chat.slice(Math.max(0, id - 30), id + 1).filter(x => x && !x.is_user && x.mes).map(x => x.mes), r = fix(m.mes, S.auto, roster(old));
+  const old = c.chat.slice(Math.max(0, id - 30), id + 1).filter(x => x && !x.is_user && x.mes).map(x => x.mes), who = await lore().catch(e => (console.warn('[大周校词] 世界书没读到', e), null)), r = fix(m.mes, S.auto, roster(old, who));
+  if (!c.chat[id] || c.chat[id] !== m) return;
   st = { id, text: r.text, done: r.done, ask: r.ask, open: hand || false };
   if (r.text !== m.mes) await write(id, r.text);
   if (hand && !r.done.length && !r.ask.length) { try { W.toastr.success('这一条没有查出错称', '大周校词'); } catch (e) {} }
@@ -353,4 +388,4 @@ const offs = []; let tm = 0;
 })(0);
 W.__dzjcOff = () => { offs.forEach(f => f()); clearTimeout(tm); clear(); };
 window.addEventListener('pagehide', () => W.__dzjcOff && W.__dzjcOff());
-W.__dzjc = { fix, scan, run, roster, speaker };
+W.__dzjc = { fix, scan, run, roster, speaker, people };
